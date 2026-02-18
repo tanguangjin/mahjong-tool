@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>麻将记账</title>
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --pri:#1a73e8;--pri-l:#e8f0fe;--pri-d:#1557b0;
+  --red:#d93025;--grn:#1e8e3e;--warn:#f9ab00;
+  --bg:#f5f5f5;--card:#fff;--txt:#202124;--txt2:#5f6368;--bdr:#e0e0e0;--r:12px;
+}
+body{font-family:-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg);color:var(--txt);max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden;}
+/* 顶部栏 */
+.hdr{background:var(--pri);color:#fff;padding:14px 16px;font-size:18px;font-weight:600;display:flex;align-items:center;position:sticky;top:0;z-index:100;}
+.hdr .back{font-size:24px;cursor:pointer;margin-right:8px;display:none;line-height:1;}
+.hdr .ttl{flex:1;}
+.hdr .hdr-dev{font-size:10px;color:rgba(255,255,255,.7);text-align:right;line-height:1.5;white-space:nowrap;}
+.hdr-ver{background:rgba(255,255,255,.2);padding:1px 5px;border-radius:4px;font-weight:600;font-size:9px;letter-spacing:.5px;}
+.hdr .hdr-act{font-size:13px;cursor:pointer;padding:4px 10px;border:1.5px solid rgba(255,255,255,.5);border-radius:6px;}
+/* 页面 */
+.pg{flex:1;padding:12px;padding-bottom:72px;display:none;animation:fi .2s ease;}
+.pg.active{display:block;}
+@keyframes fi{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+/* 底部导航 */
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#fff;display:flex;border-top:1px solid var(--bdr);z-index:100;}
+.nav-i{flex:1;text-align:center;padding:6px 0 8px;cursor:pointer;color:var(--txt2);font-size:11px;transition:color .2s;}
+.nav-i.on{color:var(--pri);}
+.nav-i .ico{font-size:22px;line-height:1.2;}
+.nav-i .lb{margin-top:1px;}
+/* 卡片 */
+.cd{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.08);}
+/* 统计卡片 */
+.st-row{display:flex;gap:10px;margin-bottom:10px;}
+.st-cd{flex:1;background:var(--pri-l);border-radius:var(--r);padding:12px;text-align:center;}
+.st-cd .n{font-size:26px;font-weight:700;color:var(--pri);}
+.st-cd .l{font-size:12px;color:var(--txt2);margin-top:2px;}
+/* 场次列表项 */
+.s-item{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid var(--bdr);cursor:pointer;}
+.s-item:last-child{border-bottom:none;}
+.s-item .dc{width:52px;text-align:center;flex-shrink:0;}
+.s-item .dc .dy{font-size:20px;font-weight:700;}
+.s-item .dc .mo{font-size:11px;color:var(--txt2);}
+.s-item .ic{flex:1;margin-left:10px;}
+.s-item .ic .tm{font-size:13px;color:var(--txt2);}
+.s-item .ic .ps{font-size:14px;margin-top:2px;}
+.s-item .sc{flex-shrink:0;margin-left:6px;}
+.bdg{display:inline-block;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:600;}
+.bdg-on{background:#fef3cd;color:#856404;}
+.bdg-ok{background:#d4edda;color:#155724;}
+/* FAB */
+.fab{position:fixed;bottom:75px;right:16px;width:52px;height:52px;border-radius:50%;background:var(--pri);color:#fff;font-size:28px;border:none;box-shadow:0 3px 12px rgba(26,115,232,.4);cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:99;}
+.fab:active{transform:scale(.92);}
+/* 表单 */
+.fg{margin-bottom:14px;}
+.fl{font-size:13px;color:var(--txt2);margin-bottom:5px;display:block;font-weight:500;}
+.fi,.fsel{width:100%;padding:10px 12px;border:1px solid var(--bdr);border-radius:8px;font-size:15px;outline:none;background:#fff;transition:border .2s;}
+.fi:focus,.fsel:focus{border-color:var(--pri);}
+.fr{display:flex;gap:10px;}
+.fr .fg{flex:1;}
+/* 按钮 */
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 20px;border-radius:8px;font-size:15px;font-weight:600;border:none;cursor:pointer;width:100%;transition:opacity .2s;}
+.btn:active{opacity:.8;}
+.btn-p{background:var(--pri);color:#fff;}
+.btn-o{background:transparent;color:var(--pri);border:1.5px solid var(--pri);}
+.btn-d{background:var(--red);color:#fff;}
+.btn-s{padding:6px 14px;font-size:13px;width:auto;}
+/* chip */
+.chip{display:inline-flex;align-items:center;padding:5px 12px;border-radius:16px;font-size:13px;margin:3px 4px 3px 0;cursor:pointer;border:1.5px solid var(--bdr);background:#fff;transition:all .15s;}
+.chip.on{background:var(--pri-l);border-color:var(--pri);color:var(--pri);font-weight:600;}
+.chip-add{border-style:dashed;color:var(--pri);}
+/* 玩家行 */
+.p-row{display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--bdr);}
+.p-row:last-child{border-bottom:none;}
+.p-av{width:36px;height:36px;border-radius:50%;background:var(--pri-l);color:var(--pri);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0;}
+.p-inf{flex:1;margin-left:10px;}
+.p-inf .nm{font-size:15px;font-weight:500;}
+.p-inf .sub{font-size:12px;color:var(--txt2);}
+/* 金额表格 */
+.at{background:var(--card);border-radius:var(--r);box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden;margin-bottom:10px;}
+.at .hd{display:grid;grid-template-columns:56px 1fr 20px 1fr 68px;align-items:center;padding:10px 12px 8px;background:linear-gradient(135deg,#e8f0fe,#d2e3fc);border-bottom:2px solid var(--pri);gap:4px;}
+.at .hd .h{font-size:12px;font-weight:700;color:var(--pri);text-align:center;}
+.at .hd .hn{text-align:left;padding-left:4px;}
+.at .rw{display:grid;grid-template-columns:56px 1fr 20px 1fr 68px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--bdr);gap:4px;}
+.at .rw:last-child{border-bottom:none;}
+.at-p{display:flex;align-items:center;gap:6px;}
+.at-p .a{width:30px;height:30px;border-radius:50%;background:var(--pri-l);color:var(--pri);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;}
+.at-p .n{font-weight:600;font-size:13px;}
+.at-in{width:100%;padding:7px 4px;border:1.5px solid var(--bdr);border-radius:8px;font-size:15px;text-align:center;outline:none;background:#fff;transition:border .2s,box-shadow .2s;}
+.at-in:focus{border-color:var(--pri);box-shadow:0 0 0 2px rgba(26,115,232,.15);}
+.at-ar{text-align:center;color:var(--txt2);font-size:18px;}
+.at-df{text-align:center;font-weight:800;font-size:15px;padding:4px 0;border-radius:6px;}
+.at-df.pos{color:var(--grn);background:#e6f4ea;}
+.at-df.neg{color:var(--red);background:#fce8e6;}
+.at-df.zero{color:var(--txt2);background:var(--bg);}
+/* 校验条 */
+.vf{border-radius:8px;padding:10px 14px;margin-bottom:10px;font-size:13px;display:flex;align-items:center;gap:6px;}
+.vf-ok{background:#d4edda;border:1px solid #28a745;color:#155724;}
+.vf-err{background:#f8d7da;border:1px solid #dc3545;color:#721c24;}
+.vf-wait{background:#fff3cd;border:1px solid #ffc107;color:#856404;}
+/* 排名 */
+.rk-i{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid var(--bdr);}
+.rk-i:last-child{border-bottom:none;}
+.rk-n{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0;}
+.rk-1{background:#ffd700;color:#fff;}.rk-2{background:#c0c0c0;color:#fff;}.rk-3{background:#cd7f32;color:#fff;}.rk-x{background:var(--bg);color:var(--txt2);}
+.rk-inf{flex:1;margin-left:10px;}
+.rk-inf .nm{font-weight:600;}
+.rk-inf .gm{font-size:12px;color:var(--txt2);}
+.rk-am{font-weight:700;font-size:16px;}
+/* 勾选列表 */
+.ck-act{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.ck-tag{padding:5px 14px;border-radius:16px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid var(--bdr);background:#fff;color:var(--txt2);transition:all .15s;}
+.ck-tag:hover{background:var(--pri);color:#fff;border-color:var(--pri);}
+.ck-info{margin-left:auto;font-size:13px;color:var(--txt2);}
+.ck-info b{color:var(--pri);font-size:15px;}
+.ck-i{display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--bdr);}
+.ck-i:last-child{border-bottom:none;}
+.ck-i input[type="checkbox"]{width:18px;height:18px;margin-right:10px;accent-color:var(--pri);flex-shrink:0;cursor:pointer;}
+.ck-i .inf{flex:1;}
+.ck-i .inf .dt{font-size:14px;font-weight:500;}
+.ck-i .inf .ps{font-size:12px;color:var(--txt2);margin-top:1px;}
+.ck-i .am{font-weight:700;color:var(--red);font-size:14px;white-space:nowrap;}
+/* 抽水总额 */
+.rk-total{position:sticky;bottom:60px;background:var(--pri);color:#fff;border-radius:var(--r);padding:14px;text-align:center;font-size:16px;box-shadow:0 -2px 8px rgba(0,0,0,.15);}
+.rk-total .amt{font-size:24px;font-weight:700;}
+/* 小标题 */
+.sec{font-size:14px;font-weight:600;color:var(--txt2);margin:14px 0 8px;}
+/* 弹窗 */
+.modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:200;display:none;align-items:center;justify-content:center;}
+.modal.show{display:flex;}
+.modal-box{background:#fff;border-radius:16px;width:90%;max-width:400px;padding:20px;animation:fi .2s ease;}
+.modal-box h3{font-size:17px;margin-bottom:14px;}
+.modal-box .fi{margin-bottom:12px;}
+.modal-foot{display:flex;gap:10px;margin-top:16px;}
+.modal-foot .btn{flex:1;}
+/* 空状态 */
+.empty{text-align:center;padding:40px 20px;color:var(--txt2);}
+.empty .eico{font-size:48px;margin-bottom:10px;}
+.empty .etxt{font-size:14px;}
+/* 删除按钮 */
+.del-icon{color:var(--red);cursor:pointer;font-size:18px;padding:4px 8px;border-radius:6px;transition:background .15s;}
+.del-icon:hover{background:#fce8e6;}
+/* 确认弹窗 */
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:#323232;color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;z-index:300;display:none;animation:fi .2s ease;}
+.toast.show{display:block;}
+/* 数据管理区 */
+.data-sec{margin-top:18px;padding-top:14px;border-top:1px dashed var(--bdr);}
+.data-sec .sec{margin-top:0;}
+.data-btns{display:flex;flex-direction:column;gap:8px;}
+.btn-icon{display:inline-flex;align-items:center;gap:6px;}
+.btn-icon .bi{font-size:18px;}
+/* 分享链接弹窗 */
+.share-box{background:var(--pri-l);border-radius:8px;padding:12px;margin-top:10px;word-break:break-all;font-size:13px;color:var(--txt);max-height:120px;overflow-y:auto;user-select:all;}
+.share-warn{font-size:12px;color:var(--warn);margin-top:6px;}
+/* 导入模式选择 */
+.import-opts{display:flex;flex-direction:column;gap:10px;margin-top:10px;}
+.import-opt{padding:12px;border:1.5px solid var(--bdr);border-radius:10px;cursor:pointer;transition:all .15s;}
+.import-opt:hover{border-color:var(--pri);background:var(--pri-l);}
+.import-opt .io-title{font-weight:600;font-size:14px;}
+.import-opt .io-desc{font-size:12px;color:var(--txt2);margin-top:2px;}
+/* 首页应用信息 */
+.app-info{padding:0 0 6px;}
+.app-name{font-size:14px;font-weight:600;color:var(--txt);}
+.app-meta{font-size:10px;color:var(--txt2);margin-top:1px;}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <span class="back" id="backBtn" onclick="goBack()">&#8249;</span>
+  <span class="ttl" id="hdrTtl">麻将记账小工具</span>
+  <span class="hdr-dev"><span class="hdr-ver">开发者</span> 谭广进 Tandy<br><span class="hdr-ver">版本信息</span> V1.0 | 2026.02.16</span>
+  <span class="hdr-act" id="hdrAct" style="display:none;"></span>
+</div>
+
+<!-- 首页 -->
+<div class="pg active" id="pg-home">
+  <div class="st-row">
+    <div class="st-cd"><div class="n" id="statTotal">0</div><div class="l">总场次</div></div>
+    <div class="st-cd"><div class="n" id="statMonth">0</div><div class="l">本月</div></div>
+    <div class="st-cd"><div class="n" id="statPlayers">0</div><div class="l">玩家</div></div>
+  </div>
+  <div class="sec">场次记录</div>
+  <div class="cd" id="homeList"></div>
+</div>
+
+<!-- 新建场次 -->
+<div class="pg" id="pg-create">
+  <div class="cd">
+    <div class="fg"><label class="fl">日期</label><input type="date" class="fi" id="cDate"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">开台时间</label><input type="time" class="fi" id="cStart"></div>
+      <div class="fg"><label class="fl">结束时间 (可选)</label><input type="time" class="fi" id="cEnd"></div>
+    </div>
+  </div>
+  <div class="sec">选择玩家 (4人)</div>
+  <div class="cd" id="cPlayerChips"></div>
+  <div class="sec">初始本金</div>
+  <div class="cd" id="cInitAmts">
+    <div style="font-size:12px;color:var(--txt2);margin-bottom:8px;display:flex;justify-content:space-between;">
+      <span>玩家</span><span style="color:var(--pri);font-weight:600;">初始本金 (元)</span>
+    </div>
+    <div id="cInitList"></div>
+  </div>
+  <div class="fg"><label class="fl">本场抽水金额</label><input type="number" class="fi" id="cRake" placeholder="输入抽水金额" value="0"></div>
+  <button class="btn btn-p" onclick="createSession()">创建场次</button>
+</div>
+
+<!-- 场次详情 -->
+<div class="pg" id="pg-detail">
+  <div class="cd" id="detailInfo"></div>
+  <div id="detailVerify"></div>
+  <div id="detailTable"></div>
+  <div class="cd" id="detailRake" style="display:flex;justify-content:space-between;align-items:center;"></div>
+  <div id="detailBtns" style="display:flex;gap:10px;margin-top:6px;"></div>
+</div>
+
+<!-- 统计排名 -->
+<div class="pg" id="pg-stats">
+  <div class="ck-act">
+    <span class="ck-tag" onclick="toggleAllCk('statsCk',true)">全选</span>
+    <span class="ck-tag" onclick="toggleAllCk('statsCk',false)">全不选</span>
+    <span class="ck-info">已选 <b id="statsCkCnt">0</b> 场</span>
+  </div>
+  <div class="sec">勾选计入统计的场次</div>
+  <div class="cd" id="statsSessList"></div>
+  <div class="sec">累计输赢排名</div>
+  <div class="cd" id="statsRankList"></div>
+</div>
+
+<!-- 抽水统计 -->
+<div class="pg" id="pg-rake">
+  <div class="ck-act">
+    <span class="ck-tag" onclick="toggleAllCk('rakeCk',true)">全选</span>
+    <span class="ck-tag" onclick="toggleAllCk('rakeCk',false)">全不选</span>
+    <span class="ck-info">已选 <b id="rakeCkCnt">0</b> 场</span>
+  </div>
+  <div class="sec">勾选场次计算抽水总额</div>
+  <div class="cd" id="rakeSessList"></div>
+  <div class="rk-total">
+    <div>抽水总额</div>
+    <div class="amt" id="rakeTotalAmt">0 元</div>
+  </div>
+</div>
+
+<!-- 玩家管理 -->
+<div class="pg" id="pg-players">
+  <div class="cd" id="playersList"></div>
+  <button class="btn btn-p" style="margin-top:10px;" onclick="showAddPlayer()">+ 添加新玩家</button>
+  <div class="data-sec">
+    <div class="sec">数据管理</div>
+    <div class="data-btns">
+      <button class="btn btn-o btn-icon" onclick="exportData()"><span class="bi">&#128190;</span> 导出数据文件</button>
+      <button class="btn btn-o btn-icon" onclick="document.getElementById('importFile').click()"><span class="bi">&#128194;</span> 导入数据文件</button>
+      <input type="file" id="importFile" accept=".json" style="display:none;" onchange="handleImportFile(event)">
+      <button class="btn btn-o btn-icon" onclick="generateShareLink()"><span class="bi">&#128279;</span> 生成分享链接</button>
+      <button class="btn btn-d btn-icon" style="margin-top:6px;" onclick="clearAllData()"><span class="bi">&#128465;</span> 清空所有数据</button>
+    </div>
+  </div>
+</div>
+
+<button class="fab" id="fabBtn" onclick="showCreate()">+</button>
+
+<div class="nav">
+  <div class="nav-i on" data-tab="home" onclick="switchTab('home')"><div class="ico">&#127968;</div><div class="lb">首页</div></div>
+  <div class="nav-i" data-tab="stats" onclick="switchTab('stats')"><div class="ico">&#127942;</div><div class="lb">排名</div></div>
+  <div class="nav-i" data-tab="rake" onclick="switchTab('rake')"><div class="ico">&#128176;</div><div class="lb">抽水</div></div>
+  <div class="nav-i" data-tab="players" onclick="switchTab('players')"><div class="ico">&#128101;</div><div class="lb">玩家</div></div>
+</div>
+
+<!-- 弹窗: 添加/编辑玩家 -->
+<div class="modal" id="modalPlayer">
+  <div class="modal-box">
+    <h3 id="modalPlayerTitle">添加玩家</h3>
+    <input type="text" class="fi" id="modalPlayerName" placeholder="输入玩家名称" maxlength="10">
+    <input type="hidden" id="modalPlayerId">
+    <div class="modal-foot">
+      <button class="btn btn-o" onclick="closeModal('modalPlayer')">取消</button>
+      <button class="btn btn-p" onclick="savePlayer()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗: 确认删除 -->
+<div class="modal" id="modalConfirm">
+  <div class="modal-box">
+    <h3 id="confirmMsg">确认删除？</h3>
+    <div class="modal-foot">
+      <button class="btn btn-o" onclick="closeModal('modalConfirm')">取消</button>
+      <button class="btn btn-d" id="confirmOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗: 导入模式选择 -->
+<div class="modal" id="modalImport">
+  <div class="modal-box">
+    <h3>选择导入方式</h3>
+    <p style="font-size:13px;color:var(--txt2);margin-bottom:6px;" id="importFileInfo"></p>
+    <div class="import-opts">
+      <div class="import-opt" onclick="doImport('overwrite')">
+        <div class="io-title">覆盖导入</div>
+        <div class="io-desc">清空现有数据，完全替换为文件中的数据</div>
+      </div>
+      <div class="import-opt" onclick="doImport('merge')">
+        <div class="io-title">合并导入</div>
+        <div class="io-desc">保留现有数据，将文件中的新数据追加进来（相同ID的记录会被更新）</div>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-o" onclick="closeModal('modalImport')">取消</button></div>
+  </div>
+</div>
+
+<!-- 弹窗: 分享链接 -->
+<div class="modal" id="modalShare">
+  <div class="modal-box">
+    <h3>分享链接已生成</h3>
+    <p style="font-size:13px;color:var(--txt2);">复制以下链接发送给对方，对方用浏览器打开即可导入数据：</p>
+    <div class="share-box" id="shareUrlBox"></div>
+    <div id="shareWarn"></div>
+    <div class="modal-foot">
+      <button class="btn btn-o" onclick="closeModal('modalShare')">关闭</button>
+      <button class="btn btn-p" onclick="copyShareLink()">复制链接</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗: 分享链接导入确认 -->
+<div class="modal" id="modalShareImport">
+  <div class="modal-box">
+    <h3>检测到分享数据</h3>
+    <p style="font-size:13px;color:var(--txt2);" id="shareImportInfo"></p>
+    <div class="import-opts">
+      <div class="import-opt" onclick="doShareImport('overwrite')">
+        <div class="io-title">覆盖导入</div>
+        <div class="io-desc">清空现有数据，替换为分享的数据</div>
+      </div>
+      <div class="import-opt" onclick="doShareImport('merge')">
+        <div class="io-title">合并导入</div>
+        <div class="io-desc">保留现有数据，追加分享的新数据</div>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-o" onclick="dismissShareImport()">忽略</button></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 数据层 ===== */
+const S_KEY = 'mj_sessions', P_KEY = 'mj_players';
+function load(k) { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } }
+function save(k, d) { localStorage.setItem(k, JSON.stringify(d)); }
+function getPlayers() { return load(P_KEY); }
+function getSessions() { return load(S_KEY); }
+function savePlayers(d) { save(P_KEY, d); }
+function saveSessions(d) { save(S_KEY, d); }
+function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+/* ===== 路由 ===== */
+const tabs = { home:'pg-home', stats:'pg-stats', rake:'pg-rake', players:'pg-players' };
+const ttls = { home:'麻将记账小工具', stats:'统计排名', rake:'抽水统计', players:'玩家管理', create:'新建场次', detail:'场次详情' };
+let hist = ['home'], curDetail = null;
+
+function switchTab(t) {
+  document.querySelectorAll('.pg').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-i').forEach(n => n.classList.remove('on'));
+  document.getElementById(tabs[t]).classList.add('active');
+  document.querySelector(`.nav-i[data-tab="${t}"]`).classList.add('on');
+  document.getElementById('hdrTtl').textContent = ttls[t];
+  document.getElementById('backBtn').style.display = 'none';
+  document.getElementById('fabBtn').style.display = t === 'home' ? 'flex' : 'none';
+  document.getElementById('hdrAct').style.display = 'none';
+  hist = [t];
+  if (t === 'home') renderHome();
+  if (t === 'stats') renderStats();
+  if (t === 'rake') renderRake();
+  if (t === 'players') renderPlayers();
+}
+function showPg(id, title) {
+  document.querySelectorAll('.pg').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.getElementById('hdrTtl').textContent = title || '';
+  document.getElementById('backBtn').style.display = 'inline';
+  document.getElementById('fabBtn').style.display = 'none';
+  hist.push(id);
+}
+function goBack() {
+  hist.pop();
+  let prev = hist[hist.length - 1] || 'home';
+  if (tabs[prev]) switchTab(prev);
+  else { let t = prev.replace('pg-',''); switchTab(t in tabs ? t : 'home'); }
+}
+
+/* ===== Toast ===== */
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+/* ===== 弹窗 ===== */
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+function confirmAction(msg, fn) {
+  document.getElementById('confirmMsg').textContent = msg;
+  document.getElementById('confirmOk').onclick = () => { closeModal('modalConfirm'); fn(); };
+  openModal('modalConfirm');
+}
+
+/* ===== 首页 ===== */
+function renderHome() {
+  const ss = getSessions(), ps = getPlayers();
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const mCnt = ss.filter(s => { const d = new Date(s.date); return d.getFullYear() === y && d.getMonth() === m; }).length;
+  document.getElementById('statTotal').textContent = ss.length;
+  document.getElementById('statMonth').textContent = mCnt;
+  document.getElementById('statPlayers').textContent = ps.length;
+  const el = document.getElementById('homeList');
+  if (!ss.length) { el.innerHTML = '<div class="empty"><div class="eico">&#127936;</div><div class="etxt">暂无场次记录，点击 + 新建</div></div>'; return; }
+  const sorted = [...ss].sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
+  el.innerHTML = sorted.map(s => {
+    const d = new Date(s.date), day = d.getDate(), mon = (d.getMonth() + 1) + '月';
+    const names = s.records.map(r => r.playerName).join('、');
+    const end = s.endTime ? (' - ' + s.endTime) : '';
+    const done = s.status === 'done';
+    return `<div class="s-item" onclick="openDetail('${s.id}')">
+      <div class="dc"><div class="dy">${day}</div><div class="mo">${mon}</div></div>
+      <div class="ic"><div class="tm">${s.startTime}${end}</div><div class="ps">${names}</div></div>
+      <div class="sc"><span class="bdg ${done ? 'bdg-ok' : 'bdg-on'}">${done ? '已结算' : '进行中'}</span></div>
+    </div>`;
+  }).join('');
+}
+
+/* ===== 新建场次 ===== */
+let selectedPlayers = new Set();
+function showCreate() {
+  showPg('pg-create', '新建场次');
+  document.getElementById('hdrAct').style.display = 'none';
+  const now = new Date();
+  document.getElementById('cDate').value = now.toISOString().slice(0, 10);
+  document.getElementById('cStart').value = now.toTimeString().slice(0, 5);
+  document.getElementById('cEnd').value = '';
+  document.getElementById('cRake').value = '0';
+  selectedPlayers.clear();
+  renderCreateChips();
+  renderCreateAmts();
+}
+function renderCreateChips() {
+  const ps = getPlayers(), el = document.getElementById('cPlayerChips');
+  let html = '<div style="display:flex;flex-wrap:wrap;gap:2px;">';
+  ps.forEach(p => {
+    const on = selectedPlayers.has(p.id) ? ' on' : '';
+    html += `<span class="chip${on}" data-pid="${p.id}" onclick="toggleCreatePlayer('${p.id}')">${p.name}</span>`;
+  });
+  html += '<span class="chip chip-add" onclick="quickAddPlayer()">+ 新玩家</span></div>';
+  if (selectedPlayers.size > 4) html += '<div style="color:var(--red);font-size:12px;margin-top:6px;">最多选择4人</div>';
+  el.innerHTML = html;
+}
+function toggleCreatePlayer(pid) {
+  if (selectedPlayers.has(pid)) selectedPlayers.delete(pid);
+  else if (selectedPlayers.size < 4) selectedPlayers.add(pid);
+  else { toast('最多选择4人'); return; }
+  renderCreateChips();
+  renderCreateAmts();
+}
+function quickAddPlayer() {
+  document.getElementById('modalPlayerTitle').textContent = '快速添加玩家';
+  document.getElementById('modalPlayerName').value = '';
+  document.getElementById('modalPlayerId').value = '';
+  openModal('modalPlayer');
+}
+function renderCreateAmts() {
+  const ps = getPlayers(), el = document.getElementById('cInitList');
+  const sel = ps.filter(p => selectedPlayers.has(p.id));
+  if (!sel.length) { el.innerHTML = '<div style="color:var(--txt2);font-size:13px;text-align:center;padding:10px;">请先选择玩家</div>'; return; }
+  el.innerHTML = sel.map(p => `<div class="p-row">
+    <div class="p-av">${p.name[0]}</div>
+    <div class="p-inf"><div class="nm">${p.name}</div></div>
+    <input type="number" class="fi c-amt" data-pid="${p.id}" style="width:100px;text-align:center;" placeholder="输入本金">
+  </div>`).join('');
+}
+function createSession() {
+  if (selectedPlayers.size !== 4) { toast('请选择4位玩家'); return; }
+  const ps = getPlayers();
+  const amtInputs = document.querySelectorAll('.c-amt');
+  const records = [];
+  let valid = true;
+  amtInputs.forEach(inp => {
+    const pid = inp.dataset.pid, amt = parseFloat(inp.value);
+    if (isNaN(amt)) { valid = false; return; }
+    const p = ps.find(x => x.id === pid);
+    records.push({ playerId: pid, playerName: p.name, initialAmt: amt, finalAmt: null, diff: null });
+  });
+  if (!valid) { toast('请填写所有初始本金'); return; }
+  const sess = {
+    id: genId(),
+    date: document.getElementById('cDate').value,
+    startTime: document.getElementById('cStart').value,
+    endTime: document.getElementById('cEnd').value || '',
+    rakeAmount: parseFloat(document.getElementById('cRake').value) || 0,
+    status: 'ongoing',
+    createdAt: new Date().toISOString(),
+    records
+  };
+  const ss = getSessions(); ss.push(sess); saveSessions(ss);
+  toast('场次创建成功');
+  openDetail(sess.id);
+}
+
+/* ===== 场次详情 ===== */
+function openDetail(sid) {
+  curDetail = sid;
+  showPg('pg-detail', '场次详情');
+  renderDetail();
+}
+function renderDetail() {
+  const ss = getSessions(), s = ss.find(x => x.id === curDetail);
+  if (!s) { goBack(); return; }
+  const d = new Date(s.date);
+  const dateStr = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+  const end = s.endTime ? (' - ' + s.endTime) : '';
+  const done = s.status === 'done';
+  // 基本信息
+  document.getElementById('detailInfo').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;">
+    <div><div style="font-size:16px;font-weight:700;">${dateStr}</div><div style="font-size:13px;color:var(--txt2);">${s.startTime}${end}</div></div>
+    <span class="bdg ${done ? 'bdg-ok' : 'bdg-on'}">${done ? '已结算' : '进行中'}</span>
+  </div>`;
+  // 校验
+  const allFilled = s.records.every(r => r.finalAmt !== null && r.finalAmt !== undefined);
+  const sumInit = s.records.reduce((a, r) => a + (r.initialAmt || 0), 0);
+  const sumFinal = s.records.reduce((a, r) => a + (r.finalAmt || 0), 0);
+  const rake = s.rakeAmount || 0;
+  let vfHtml = '';
+  if (done && allFilled) {
+    const ok = Math.abs(sumInit - sumFinal - rake) < 0.01;
+    vfHtml = ok
+      ? `<div class="vf vf-ok">&#10003; 校验通过: 初始总额 ${sumInit} = 赛后总额 ${sumFinal} + 抽水 ${rake}</div>`
+      : `<div class="vf vf-err">&#10007; 校验不通过: 初始总额 ${sumInit} ≠ 赛后总额 ${sumFinal} + 抽水 ${rake}（差额 ${sumInit - sumFinal - rake}）</div>`;
+  } else if (allFilled) {
+    const expectRake = sumInit - sumFinal;
+    vfHtml = `<div class="vf vf-wait">&#9888; 待结算 | 推算抽水应为: ${expectRake}</div>`;
+  }
+  document.getElementById('detailVerify').innerHTML = vfHtml;
+  // 金额表格
+  let tHtml = `<div class="at"><div class="hd">
+    <div class="h hn">玩家</div><div class="h">初始本金</div><div></div><div class="h">赛后剩余</div><div class="h">输赢差额</div>
+  </div>`;
+  s.records.forEach((r, i) => {
+    const diffVal = (r.finalAmt !== null && r.finalAmt !== undefined) ? (r.finalAmt - r.initialAmt) : null;
+    let diffCls = 'zero', diffTxt = '-';
+    if (diffVal !== null) { diffCls = diffVal > 0 ? 'pos' : diffVal < 0 ? 'neg' : 'zero'; diffTxt = (diffVal > 0 ? '+' : '') + diffVal; }
+    const fv = (r.finalAmt !== null && r.finalAmt !== undefined) ? r.finalAmt : '';
+    tHtml += `<div class="rw">
+      <div class="at-p"><div class="a">${r.playerName[0]}</div><span class="n">${r.playerName}</span></div>
+      <input type="number" class="at-in d-init" data-idx="${i}" value="${r.initialAmt}" ${done ? 'disabled' : ''}>
+      <div class="at-ar">&rarr;</div>
+      <input type="number" class="at-in d-final" data-idx="${i}" value="${fv}" placeholder="输入" ${done ? 'disabled' : ''}>
+      <div class="at-df ${diffCls}">${diffTxt}</div>
+    </div>`;
+  });
+  tHtml += '</div>';
+  document.getElementById('detailTable').innerHTML = tHtml;
+  // 抽水
+  document.getElementById('detailRake').innerHTML = `<span style="font-weight:600;">本场抽水</span>
+    ${done ? `<span style="font-size:18px;font-weight:700;color:var(--red);">${rake} 元</span>`
+    : `<input type="number" class="fi" id="dRakeInput" style="width:120px;text-align:center;" value="${rake}">`}`;
+  // 按钮
+  if (done) {
+    document.getElementById('detailBtns').innerHTML = `<button class="btn btn-o" style="flex:1;" onclick="unlockDetail()">编辑</button>
+      <button class="btn btn-d" style="flex:1;" onclick="deleteSession('${s.id}')">删除场次</button>`;
+  } else {
+    document.getElementById('detailBtns').innerHTML = `<button class="btn btn-p" style="flex:1;" onclick="saveDetail()">保存结算</button>
+      <button class="btn btn-d btn-s" onclick="deleteSession('${s.id}')">删除</button>`;
+  }
+  // 绑定输入事件 (实时计算diff)
+  if (!done) {
+    document.querySelectorAll('.d-init, .d-final').forEach(inp => {
+      inp.addEventListener('input', () => liveCalcDetail());
+    });
+  }
+}
+function liveCalcDetail() {
+  const rows = document.querySelectorAll('.at .rw');
+  let sumInit = 0, sumFinal = 0, allFilled = true;
+  rows.forEach(rw => {
+    const ini = parseFloat(rw.querySelector('.d-init').value);
+    const fin = parseFloat(rw.querySelector('.d-final').value);
+    const dfEl = rw.querySelector('.at-df');
+    if (!isNaN(ini)) sumInit += ini;
+    if (!isNaN(fin)) {
+      sumFinal += fin;
+      const diff = fin - ini;
+      dfEl.textContent = (diff > 0 ? '+' : '') + diff;
+      dfEl.className = 'at-df ' + (diff > 0 ? 'pos' : diff < 0 ? 'neg' : 'zero');
+    } else { dfEl.textContent = '-'; dfEl.className = 'at-df zero'; allFilled = false; }
+  });
+  const rakeInp = document.getElementById('dRakeInput');
+  const rake = rakeInp ? parseFloat(rakeInp.value) || 0 : 0;
+  const vfEl = document.getElementById('detailVerify');
+  if (allFilled) {
+    const expectRake = sumInit - sumFinal;
+    vfEl.innerHTML = `<div class="vf vf-wait">&#9888; 推算抽水应为: ${expectRake} | 当前填写: ${rake} ${Math.abs(expectRake - rake) < 0.01 ? '&#10003;' : '(不一致)'}</div>`;
+  } else { vfEl.innerHTML = ''; }
+}
+function saveDetail() {
+  const ss = getSessions(), s = ss.find(x => x.id === curDetail);
+  const inits = document.querySelectorAll('.d-init');
+  const finals = document.querySelectorAll('.d-final');
+  let valid = true;
+  s.records.forEach((r, i) => {
+    const ini = parseFloat(inits[i].value);
+    const fin = parseFloat(finals[i].value);
+    if (isNaN(ini)) valid = false;
+    r.initialAmt = ini;
+    if (!isNaN(fin)) { r.finalAmt = fin; r.diff = fin - ini; }
+    else { r.finalAmt = null; r.diff = null; }
+  });
+  if (!valid) { toast('请填写所有初始本金'); return; }
+  const rakeInp = document.getElementById('dRakeInput');
+  s.rakeAmount = rakeInp ? parseFloat(rakeInp.value) || 0 : s.rakeAmount;
+  const allFin = s.records.every(r => r.finalAmt !== null);
+  if (allFin) s.status = 'done';
+  saveSessions(ss);
+  toast(allFin ? '结算成功' : '已保存');
+  renderDetail();
+}
+function unlockDetail() {
+  const ss = getSessions(), s = ss.find(x => x.id === curDetail);
+  s.status = 'ongoing';
+  saveSessions(ss);
+  renderDetail();
+}
+function deleteSession(sid) {
+  confirmAction('确认删除此场次？删除后不可恢复。', () => {
+    let ss = getSessions();
+    ss = ss.filter(x => x.id !== sid);
+    saveSessions(ss);
+    toast('已删除');
+    switchTab('home');
+  });
+}
+
+/* ===== 玩家管理 ===== */
+function renderPlayers() {
+  const ps = getPlayers(), ss = getSessions(), el = document.getElementById('playersList');
+  if (!ps.length) { el.innerHTML = '<div class="empty"><div class="eico">&#128101;</div><div class="etxt">暂无玩家，请先添加</div></div>'; return; }
+  el.innerHTML = ps.map(p => {
+    const games = ss.filter(s => s.records.some(r => r.playerId === p.id && s.status === 'done')).length;
+    const total = ss.reduce((sum, s) => {
+      if (s.status !== 'done') return sum;
+      const r = s.records.find(r => r.playerId === p.id);
+      return sum + (r && r.diff ? r.diff : 0);
+    }, 0);
+    const tStr = total > 0 ? `+${total}` : `${total}`;
+    const tCls = total > 0 ? 'color:var(--grn)' : total < 0 ? 'color:var(--red)' : '';
+    return `<div class="p-row">
+      <div class="p-av">${p.name[0]}</div>
+      <div class="p-inf"><div class="nm">${p.name}</div><div class="sub">参与 ${games} 场 | 累计 <span style="${tCls}">${tStr}</span></div></div>
+      <button class="btn btn-s btn-o" onclick="editPlayer('${p.id}')">编辑</button>
+      <span class="del-icon" onclick="delPlayer('${p.id}')" title="删除">&#10005;</span>
+    </div>`;
+  }).join('');
+}
+function showAddPlayer() {
+  document.getElementById('modalPlayerTitle').textContent = '添加玩家';
+  document.getElementById('modalPlayerName').value = '';
+  document.getElementById('modalPlayerId').value = '';
+  openModal('modalPlayer');
+}
+function editPlayer(pid) {
+  const ps = getPlayers(), p = ps.find(x => x.id === pid);
+  document.getElementById('modalPlayerTitle').textContent = '编辑玩家';
+  document.getElementById('modalPlayerName').value = p.name;
+  document.getElementById('modalPlayerId').value = pid;
+  openModal('modalPlayer');
+}
+function savePlayer() {
+  const name = document.getElementById('modalPlayerName').value.trim();
+  if (!name) { toast('请输入名称'); return; }
+  const pid = document.getElementById('modalPlayerId').value;
+  const ps = getPlayers();
+  if (pid) {
+    const p = ps.find(x => x.id === pid);
+    p.name = name;
+    // 同步更新场次中的冗余名称
+    const ss = getSessions();
+    ss.forEach(s => s.records.forEach(r => { if (r.playerId === pid) r.playerName = name; }));
+    saveSessions(ss);
+  } else {
+    ps.push({ id: genId(), name, createdAt: new Date().toISOString() });
+  }
+  savePlayers(ps);
+  closeModal('modalPlayer');
+  toast(pid ? '已修改' : '已添加');
+  renderPlayers();
+  // 若在新建页则刷新chips
+  if (document.getElementById('pg-create').classList.contains('active')) { renderCreateChips(); renderCreateAmts(); }
+}
+function delPlayer(pid) {
+  const ss = getSessions(), used = ss.some(s => s.records.some(r => r.playerId === pid));
+  const msg = used ? '该玩家有关联的场次记录，删除后场次数据保留但无法关联。确认删除？' : '确认删除该玩家？';
+  confirmAction(msg, () => {
+    let ps = getPlayers(); ps = ps.filter(x => x.id !== pid); savePlayers(ps);
+    toast('已删除');
+    renderPlayers();
+  });
+}
+
+/* ===== 统计排名 ===== */
+function renderStats() {
+  const ss = getSessions().filter(s => s.status === 'done');
+  const listEl = document.getElementById('statsSessList');
+  if (!ss.length) { listEl.innerHTML = '<div class="empty"><div class="etxt">暂无已结算场次</div></div>'; document.getElementById('statsRankList').innerHTML = ''; return; }
+  const sorted = [...ss].sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
+  listEl.innerHTML = sorted.map(s => {
+    const d = new Date(s.date);
+    return `<div class="ck-i"><input type="checkbox" class="statsCk" value="${s.id}" checked onchange="calcStats()">
+      <div class="inf"><div class="dt">${d.getMonth()+1}月${d.getDate()}日 ${s.startTime}${s.endTime ? '-'+s.endTime : ''}</div>
+      <div class="ps">${s.records.map(r=>r.playerName).join('、')}</div></div>
+      <span class="bdg bdg-ok">已结算</span></div>`;
+  }).join('');
+  calcStats();
+}
+function calcStats() {
+  const checked = [...document.querySelectorAll('.statsCk:checked')].map(c => c.value);
+  document.getElementById('statsCkCnt').textContent = checked.length;
+  const ss = getSessions().filter(s => checked.includes(s.id));
+  const map = {};
+  ss.forEach(s => s.records.forEach(r => {
+    if (!map[r.playerId]) map[r.playerId] = { name: r.playerName, games: 0, total: 0 };
+    map[r.playerId].games++;
+    map[r.playerId].total += (r.diff || 0);
+  }));
+  const arr = Object.values(map).sort((a, b) => b.total - a.total);
+  const el = document.getElementById('statsRankList');
+  if (!arr.length) { el.innerHTML = '<div class="empty"><div class="etxt">请勾选场次</div></div>'; return; }
+  el.innerHTML = arr.map((p, i) => {
+    const cls = i === 0 ? 'rk-1' : i === 1 ? 'rk-2' : i === 2 ? 'rk-3' : 'rk-x';
+    const tStr = (p.total > 0 ? '+' : '') + p.total.toLocaleString();
+    const tCls = p.total > 0 ? 'diff-pos' : p.total < 0 ? 'diff-neg' : '';
+    return `<div class="rk-i"><div class="rk-n ${cls}">${i+1}</div>
+      <div class="rk-inf"><div class="nm">${p.name}</div><div class="gm">参与 ${p.games} 场</div></div>
+      <div class="rk-am ${tCls}">${tStr}</div></div>`;
+  }).join('');
+}
+
+/* ===== 抽水统计 ===== */
+function renderRake() {
+  const ss = getSessions().filter(s => s.status === 'done');
+  const listEl = document.getElementById('rakeSessList');
+  if (!ss.length) { listEl.innerHTML = '<div class="empty"><div class="etxt">暂无已结算场次</div></div>'; calcRake(); return; }
+  const sorted = [...ss].sort((a, b) => (b.date + b.startTime).localeCompare(a.date + a.startTime));
+  listEl.innerHTML = sorted.map(s => {
+    const d = new Date(s.date);
+    return `<div class="ck-i"><input type="checkbox" class="rakeCk" value="${s.id}" checked onchange="calcRake()">
+      <div class="inf"><div class="dt">${d.getMonth()+1}月${d.getDate()}日 ${s.startTime}${s.endTime ? '-'+s.endTime : ''}</div>
+      <div class="ps">${s.records.map(r=>r.playerName).join('、')}</div></div>
+      <div class="am">${(s.rakeAmount||0).toLocaleString()}</div></div>`;
+  }).join('');
+  calcRake();
+}
+function calcRake() {
+  const checked = [...document.querySelectorAll('.rakeCk:checked')].map(c => c.value);
+  document.getElementById('rakeCkCnt').textContent = checked.length;
+  const ss = getSessions().filter(s => checked.includes(s.id));
+  const total = ss.reduce((a, s) => a + (s.rakeAmount || 0), 0);
+  document.getElementById('rakeTotalAmt').textContent = total.toLocaleString() + ' 元';
+}
+
+/* ===== 全选/全不选 ===== */
+function toggleAllCk(cls, val) {
+  document.querySelectorAll('.' + cls).forEach(c => c.checked = val);
+  if (cls === 'statsCk') calcStats();
+  if (cls === 'rakeCk') calcRake();
+}
+
+/* ===== 清空数据 ===== */
+function clearAllData() {
+  confirmAction('确认清空所有数据？此操作不可恢复！', () => {
+    localStorage.removeItem(S_KEY);
+    localStorage.removeItem(P_KEY);
+    toast('数据已清空');
+    switchTab('home');
+  });
+}
+
+/* ===== 导出数据 ===== */
+function exportData() {
+  const data = { players: getPlayers(), sessions: getSessions(), exportTime: new Date().toISOString(), version: 1 };
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  a.href = url; a.download = `麻将记账_${dateStr}.json`; a.click();
+  URL.revokeObjectURL(url);
+  toast('数据文件已导出');
+}
+
+/* ===== 导入数据 ===== */
+let pendingImportData = null;
+function handleImportFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!data.players || !data.sessions) { toast('文件格式不正确'); return; }
+      pendingImportData = data;
+      document.getElementById('importFileInfo').textContent = `文件: ${file.name} | 玩家 ${data.players.length} 人 | 场次 ${data.sessions.length} 场`;
+      openModal('modalImport');
+    } catch { toast('文件解析失败，请检查文件格式'); }
+  };
+  reader.readAsText(file);
+  e.target.value = ''; // 允许重复选择同一文件
+}
+function doImport(mode) {
+  if (!pendingImportData) return;
+  if (mode === 'overwrite') {
+    savePlayers(pendingImportData.players);
+    saveSessions(pendingImportData.sessions);
+  } else {
+    mergeData(pendingImportData);
+  }
+  pendingImportData = null;
+  closeModal('modalImport');
+  toast(mode === 'overwrite' ? '覆盖导入成功' : '合并导入成功');
+  switchTab('home');
+}
+function mergeData(data) {
+  const curP = getPlayers(), curS = getSessions();
+  const pMap = new Map(curP.map(p => [p.id, p]));
+  data.players.forEach(p => pMap.set(p.id, p)); // 相同ID覆盖
+  savePlayers([...pMap.values()]);
+  const sMap = new Map(curS.map(s => [s.id, s]));
+  data.sessions.forEach(s => sMap.set(s.id, s));
+  saveSessions([...sMap.values()]);
+}
+
+/* ===== 生成分享链接 ===== */
+function generateShareLink() {
+  const data = { players: getPlayers(), sessions: getSessions(), version: 1 };
+  const json = JSON.stringify(data);
+  try {
+    const compressed = pako.deflate(json);
+    const b64 = btoa(String.fromCharCode.apply(null, compressed));
+    const url = location.href.split('#')[0] + '#data=' + encodeURIComponent(b64);
+    document.getElementById('shareUrlBox').textContent = url;
+    const warn = document.getElementById('shareWarn');
+    if (url.length > 4000) {
+      warn.innerHTML = '<div class="share-warn">&#9888; 链接较长（数据量大），部分应用可能截断。建议改用"导出数据文件"方式。</div>';
+    } else { warn.innerHTML = ''; }
+    openModal('modalShare');
+  } catch (e) { toast('生成链接失败: ' + e.message); }
+}
+function copyShareLink() {
+  const url = document.getElementById('shareUrlBox').textContent;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => toast('链接已复制')).catch(() => fallbackCopy(url));
+  } else { fallbackCopy(url); }
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('链接已复制'); } catch { toast('复制失败，请手动长按复制'); }
+  document.body.removeChild(ta);
+}
+
+/* ===== 检测分享链接并自动导入 ===== */
+let shareImportData = null;
+function checkShareLink() {
+  const hash = location.hash;
+  if (!hash.startsWith('#data=')) return;
+  try {
+    const b64 = decodeURIComponent(hash.slice(6));
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const json = pako.inflate(bytes, { to: 'string' });
+    const data = JSON.parse(json);
+    if (!data.players || !data.sessions) return;
+    shareImportData = data;
+    document.getElementById('shareImportInfo').textContent = `收到分享数据: 玩家 ${data.players.length} 人, 场次 ${data.sessions.length} 场。请选择导入方式:`;
+    openModal('modalShareImport');
+  } catch (e) { console.error('分享链接解析失败:', e); }
+}
+function doShareImport(mode) {
+  if (!shareImportData) return;
+  if (mode === 'overwrite') {
+    savePlayers(shareImportData.players);
+    saveSessions(shareImportData.sessions);
+  } else {
+    mergeData(shareImportData);
+  }
+  shareImportData = null;
+  closeModal('modalShareImport');
+  // 清除URL中的hash避免重复触发
+  history.replaceState(null, '', location.pathname + location.search);
+  toast(mode === 'overwrite' ? '覆盖导入成功' : '合并导入成功');
+  switchTab('home');
+}
+function dismissShareImport() {
+  shareImportData = null;
+  closeModal('modalShareImport');
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
+/* ===== 初始化 ===== */
+renderHome();
+checkShareLink();
+</script>
+</body>
+</html>
